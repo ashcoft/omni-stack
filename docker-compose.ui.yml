@@ -1,0 +1,24 @@
+# ─────────────────────────────────────────────────────────────────────────────
+#  omni-stack UI overlay — run with:  make up-ui
+#  (docker compose -f docker-compose.yml -f docker-compose.ui.yml up -d)
+#
+#  Enables Hermes' s6-supervised web dashboard and the gateway's
+#  OpenAI-compatible API server (loopback inside the container). The dashboard
+#  binds 0.0.0.0 in-container, so Hermes' auth gate engages; we satisfy it with
+#  basic auth (credentials live in .env). Published on host loopback only.
+# ─────────────────────────────────────────────────────────────────────────────
+services:
+  hermes:
+    environment:
+      HERMES_DASHBOARD: "1"
+      HERMES_DASHBOARD_HOST: "0.0.0.0"
+      HERMES_DASHBOARD_PORT: "9119"
+      HERMES_DASHBOARD_BASIC_AUTH_USERNAME: ${HERMES_DASHBOARD_BASIC_AUTH_USERNAME:-admin}
+      HERMES_DASHBOARD_BASIC_AUTH_PASSWORD: ${HERMES_DASHBOARD_BASIC_AUTH_PASSWORD:?set HERMES_DASHBOARD_BASIC_AUTH_PASSWORD in .env}
+      HERMES_DASHBOARD_BASIC_AUTH_SECRET: ${HERMES_DASHBOARD_BASIC_AUTH_SECRET:?set HERMES_DASHBOARD_BASIC_AUTH_SECRET in .env}
+      # The dashboard talks to the gateway over this loopback API server.
+      API_SERVER_ENABLED: "true"
+      API_SERVER_HOST: "127.0.0.1"
+      API_SERVER_KEY: ${HERMES_API_SERVER_KEY:?set HERMES_API_SERVER_KEY in .env}
+    ports:
+      - "127.0.0.1:9119:9119"

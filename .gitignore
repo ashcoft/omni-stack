@@ -1,0 +1,19 @@
+
+# Local secrets / runtime state — never commit
+.env
+.env.*
+!.env.example
+
+# OpenHands workspace (agent read/write target)
+workspace/
+
+# Hermes state (SQLite, sessions, logs) under ./hermes — keep only the template
+hermes/*
+!hermes/config.yaml.tmpl
+
+# OmniRoute data (if ever bind-mounted)
+omniroute/data/
+
+# Logs / editor noise
+*.log
+.DS_Store

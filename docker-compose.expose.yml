@@ -1,0 +1,19 @@
+# ─────────────────────────────────────────────────────────────────────────────
+#  Local exposure overlay (for testing through the sandbox's public hostnames).
+#  Publishes services on all interfaces so the runtime proxy can reach them:
+#     OpenHands  -> ${OPENHANDS_PUBLIC_PORT:-12000}
+#     OmniRoute  -> ${OMNIROUTE_PUBLIC_PORT:-12001}
+#
+#  Run:  make up-public
+#  WARNING: this makes both UIs reachable from anywhere with the URL. OpenHands
+#  can execute code and reaches the Docker socket on this host. Use only on a
+#  throwaway/dev box, and keep REQUIRE_API_KEY=true for OmniRoute.
+# ─────────────────────────────────────────────────────────────────────────────
+services:
+  openhands:
+    ports:
+      - "${OPENHANDS_PUBLIC_PORT:-12000}:3000"
+
+  omniroute:
+    ports:
+      - "${OMNIROUTE_PUBLIC_PORT:-12001}:20128"

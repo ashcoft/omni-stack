@@ -1,0 +1,144 @@
+# ─────────────────────────────────────────────────────────────────────────────
+#  omni-stack — OmniRoute (LLM gateway) + OpenHands (self-hosted) + Hermes agent
+# ─────────────────────────────────────────────────────────────────────────────
+#  Data flow:
+#
+#      ┌─────────────┐   OpenAI-compatible /v1    ┌────────────┐   upstream    ┌──────────┐
+#      │  OpenHands  │ ─────────────────────────► │  OmniRoute │ ────────────► │ provider │
+#      │  :3000      │                            │  :20128    │  (OpenAI,     │  APIs    │
+#      └─────────────┘                            │            │   Anthropic,  └──────────┘
+#      ┌─────────────┐   OpenAI-compatible /v1    │  + Redis   │   OpenRouter,
+#      │   Hermes    │ ─────────────────────────► │            │   Gemini …)
+#      │  gateway    │                            └────────────┘
+#      └─────────────┘
+#
+#  Every agent talks to one endpoint (OmniRoute). Add a provider + API key once
+#  in the OmniRoute dashboard and both agents can use every model it exposes.
+#
+#  Run it via `make up` (recommended) — that script fills secrets, renders the
+#  Hermes config and computes host paths. Plain `docker compose up -d` also
+#  works once .env is complete.
+# ─────────────────────────────────────────────────────────────────────────────
+
+name: omni-stack
+
+networks:
+  omni:
+    driver: bridge
+
+volumes:
+  omniroute-data:
+  omniroute-redis:
+  openhands-state:
+
+services:
+  # ── Redis: rate-limiter backend required by OmniRoute ──────────────────────
+  redis:
+    image: redis:8-alpine
+    container_name: omni-redis
+    restart: unless-stopped
+    command: ["redis-server", "--save", "60", "1", "--loglevel", "warning"]
+    volumes:
+      - omniroute-redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks: [omni]
+
+  # ── OmniRoute: single OpenAI-compatible gateway (dashboard + /v1) ──────────
+  omniroute:
+    image: ${OMNIROUTE_IMAGE:-cheaperinference/omniroute:latest}
+    container_name: omniroute
+    restart: unless-stopped
+    stop_grace_period: 40s
+    env_file:
+      - .env
+    environment:
+      DATA_DIR: /app/data
+      REDIS_URL: redis://redis:6379
+      PORT: "20128"
+      DASHBOARD_PORT: "20128"
+      API_PORT: "20129"
+      LIVE_WS_PORT: "20132"
+      APP_BIND_HOST: ${APP_BIND_HOST:-127.0.0.1}
+      OMNIROUTE_MEMORY_MB: ${OMNIROUTE_MEMORY_MB:-8192}
+    ports:
+      # Loopback-only. The agents reach OmniRoute over the `omni` network by
+      # service name (http://omniroute:20128), not through these host ports.
+      - "${APP_BIND_HOST:-127.0.0.1}:20128:20128"   # dashboard + /v1
+      - "${APP_BIND_HOST:-127.0.0.1}:20129:20129"   # server-to-server API
+      - "${APP_BIND_HOST:-127.0.0.1}:20132:20132"   # live websocket
+    volumes:
+      - omniroute-data:/app/data
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "healthcheck.mjs"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    networks: [omni]
+
+  # ── OpenHands (self-hosted, classic agent UI at :3000) ─────────────────────
+  openhands:
+    image: ${OPENHANDS_IMAGE:-ghcr.io/all-hands-ai/openhands:0.9}
+    container_name: openhands
+    restart: unless-stopped
+    # The app launches the sandbox runtime container through the host Docker
+    # socket, then reaches it via host.docker.internal.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      # Sandbox runtime image (prebuilt — avoids a first-run build).
+      SANDBOX_RUNTIME_CONTAINER_IMAGE: ${OPENHANDS_RUNTIME_IMAGE:-ghcr.io/all-hands-ai/runtime:0.9-nikolaik}
+      SANDBOX_USER_ID: ${SANDBOX_USER_ID:-1000}
+      # Host path bind-mounted into the sandbox as the workspace.
+      WORKSPACE_MOUNT_PATH: ${OPENHANDS_WORKSPACE_PATH:?set OPENHANDS_WORKSPACE_PATH to an absolute host path (run `make init`)}
+      # Everything LLM goes through OmniRoute. OMNI_MODEL must be a model id
+      # that OmniRoute exposes (copy it from the OmniRoute dashboard / /v1/models).
+      LLM_MODEL: openai/${OMNI_MODEL:?set OMNI_MODEL to a model id exposed by OmniRoute}
+      LLM_API_KEY: ${OMNIROUTE_API_KEY:-sk-omniroute-local}
+      LLM_BASE_URL: ${OMNI_BASE_URL:-http://omniroute:20128/v1}
+      CUSTOM_LLM_PROVIDER: openai
+      LOG_ALL_EVENTS: "true"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ${OPENHANDS_WORKSPACE_PATH:?}:/opt/workspace_base
+      - openhands-state:/.openhands
+    # Grant the container user access to the host docker socket group so it can
+    # launch sandbox containers on Linux. `make up` fills DOCKER_GID.
+    group_add:
+      - "${DOCKER_GID:-999}"
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      omniroute:
+        condition: service_healthy
+    networks: [omni]
+
+  # ── Hermes agent (messaging gateway + CLI/TUI) ─────────────────────────────
+  # Config lives in ./hermes (mounted at /opt/data = HERMES_HOME):
+  #   ./hermes/config.yaml  -> model.provider=custom pointing at OmniRoute
+  #   ./hermes/.env         -> OMNIROUTE_API_KEY
+  # The web dashboard + gateway API server are opt-in via docker-compose.ui.yml
+  # (run `make up-ui`).
+  hermes:
+    image: ${HERMES_IMAGE:-nousresearch/hermes-agent:stable}
+    container_name: hermes
+    restart: unless-stopped
+    environment:
+      HERMES_UID: ${HERMES_UID:-1000}
+      HERMES_GID: ${HERMES_GID:-1000}
+      OMNIROUTE_API_KEY: ${OMNIROUTE_API_KEY:-sk-omniroute-local}
+    volumes:
+      - ./hermes:/opt/data
+    command: ["gateway", "run"]
+    depends_on:
+      omniroute:
+        condition: service_healthy
+    networks: [omni]
+

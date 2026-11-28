@@ -1,0 +1,13 @@
+# Hermes Agent config — preconfigured to route every model call through OmniRoute.
+#
+# This file is rendered from config.yaml.tmpl by scripts/up.sh on first run.
+# Delete it and re-run `make up` to regenerate from the current .env.
+#
+# `provider: custom` = any OpenAI-compatible endpoint, and OmniRoute's /v1 is one.
+# The key is read from OMNIROUTE_API_KEY in ./hermes/.env (written by up.sh).
+model:
+  provider: custom
+  default: "__OMNI_MODEL__"
+  base_url: "__OMNI_BASE_URL__"
+  api_mode: chat_completions
+  key_env: OMNIROUTE_API_KEY
