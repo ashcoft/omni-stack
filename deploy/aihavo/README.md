@@ -83,18 +83,18 @@ How the wiring is done:
 To pin a specific model instead of `auto/best-coding`: set `OMNI_MODEL` in the Portainer
 stack environment to an id from `http://<server-ip>:20128/v1/models`, then redeploy.
 
-## Free combo (keyless, browser-backed)
+## Free combo (NVIDIA + Cloudflare Playground)
 
-A combo named **`free`** is created in OmniRoute with `priority` fallback. It needs **no provider
-accounts or API keys** and uses verified-clean keyless models:
+Combo **`free`** uses `priority` fallback and contains only API/browser providers — **no
+web-session providers** (the combo tester skips those, which is why DuckDuckGo was removed):
 
-- **Cloudflare Playground (`cfp/*`)** primary — `openai/gpt-oss-120b`,
+- **NVIDIA NIM (`nvidia/*`)** primary — `nvidia/nvidia/nemotron-3-ultra-550b-a55b`
+  (requires an `NVIDIA_API_KEY` connection)
+- **Cloudflare Playground (`cfp/*`)** fallback — `openai/gpt-oss-120b`,
   `deepseek-ai/deepseek-v4-flash-0731`, `deepseek-ai/deepseek-v4-pro-0813`,
   `zai-org/glm-4.7-flash`, `zai-org/glm-5.2`, `moonshotai/kimi-k2.6`,
   `google/gemma-4-26b-a4b-it`, `qwen/qwen2.5-coder-32b-instruct`,
   `deepseek-ai/deepseek-r1-distill-qwen-32b`
-- **DuckDuckGo (`ddgw/*`)** fallback — `gpt-5.4-mini`, `gpt-5.6-luna`, `claude-haiku-4-5`,
-  `tinfoil/gpt-oss-120b`
 
 `cfp` is browser-backed, so OmniRoute must run the **`cheaperinference/omniroute:latest-web`** image
 (Chromium/Playwright); the base image fails it with “needs Playwright”. The stack uses `latest-web`
@@ -104,7 +104,7 @@ It is exposed in Open WebUI as a second OpenAI connection pointing at `http://om
 restricted to `model_ids: ["free"]`. Open WebUI therefore lists two models:
 
 - **`hermes-agent`** — the agent (Open WebUI → Hermes → OmniRoute `OMNI_MODEL`)
-- **`free`** — the keyless free combo (Open WebUI → OmniRoute directly)
+- **`free`** — this free combo (Open WebUI → OmniRoute directly)
 
 Recreate the combo with (see `free-combo.json`):
 
@@ -113,10 +113,15 @@ curl -b omniroute-cookies -X POST https://hermes.havo.co.id/api/combos \
   -H 'Content-Type: application/json' --data @free-combo.json
 ```
 
-> Some Cloudflare Playground models duplicate tokens or emit tool-call text; only verified-clean
-> models are in the combo. DuckDuckGo can rate-limit and trip its circuit breaker, so it is fallback
-> only. For steadier free access, connect a provider account (OpenRouter free, Google AI Studio,
-> Groq, …) and add it to the combo.
+> Provider-account notes:
+> - **NVIDIA NIM**: free credits with an `nvapi-…` key; Nemotron Ultra is the primary.
+> - **OpenRouter**: keys from a **BYOK-only** workspace get HTTP 404 “BYOK capacity” for hosted
+>   `:free` models. Use a non-BYOK key / add credits, or leave OpenRouter out.
+> - **z.ai**: a key that only works on `api.z.ai/api/paas/v4` cannot use OmniRoute's `zai` provider
+>   (it targets the coding-plan endpoint), and GLM-4.7-flash needs `thinking:{type:"disabled"}`,
+>   which the generic OpenAI-compatible node does not inject. So z.ai is not in the combo.
+> - Some Cloudflare models duplicate tokens or emit tool-call text; only verified-clean models are
+>   listed.
 
 To make the **agent** itself use the free combo, set `OMNI_MODEL=free` in the Portainer stack
 environment and redeploy (`hermes-init` rewrites `config.yaml`).
