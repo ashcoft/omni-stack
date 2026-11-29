@@ -1,14 +1,17 @@
 {
   "name": "free",
   "displayName": "Free (keyless)",
-  "description": "Keyless free models via DuckDuckGo (ddgw) with automatic fallback",
+  "description": "Free combo (verified clean models): Cloudflare Playground (cfp) primary, DuckDuckGo (ddgw) fallback",
   "models": [
+    "cfp/openai/gpt-oss-120b",
+    "cfp/deepseek-ai/deepseek-v4-flash-0731",
+    "cfp/zai-org/glm-4.7-flash",
+    "cfp/google/gemma-4-26b-a4b-it",
+    "cfp/qwen/qwen2.5-coder-32b-instruct",
     "ddgw/gpt-5.4-mini",
     "ddgw/gpt-5.6-luna",
     "ddgw/claude-haiku-4-5",
-    "ddgw/mistral-small-2603",
-    "ddgw/tinfoil/gpt-oss-120b",
-    "ddgw/tinfoil/gemma4-31b"
+    "ddgw/tinfoil/gpt-oss-120b"
   ],
   "strategy": "priority"
 }

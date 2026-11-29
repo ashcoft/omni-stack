@@ -31,7 +31,7 @@ volumes are left untouched; this stack uses fresh volumes.
 |---|---|---|---|
 | `open-webui` | `ghcr.io/open-webui/open-webui:main` | `127.0.0.1:8088 -> 8080` | frontend; nginx proxies `ai.havo.co.id` here |
 | `hermes` | `nousresearch/hermes-agent:stable` | internal `8642` | OpenAI-compatible API server + agent |
-| `omniroute` | `cheaperinference/omniroute:latest` | `20128` | dashboard + `/v1`; `REQUIRE_API_KEY=true` |
+| `omniroute` | `cheaperinference/omniroute:latest-web` | `20128` | dashboard + `/v1`; `REQUIRE_API_KEY=true` |
 | `redis` | `redis:8-alpine` | internal | OmniRoute rate limiter |
 | `hermes-init` | `alpine:3.20` | – | one-shot: writes `config.yaml` into the Hermes volume |
 | `omniroute-key-init` | `alpine:3.20` | – | one-shot: logs into OmniRoute and writes a real API key into Hermes' `.env` |
@@ -83,12 +83,23 @@ How the wiring is done:
 To pin a specific model instead of `auto/best-coding`: set `OMNI_MODEL` in the Portainer
 stack environment to an id from `http://<server-ip>:20128/v1/models`, then redeploy.
 
-## Free combo (keyless)
+## Free combo (keyless, browser-backed)
 
-A combo named **`free`** is created in OmniRoute from the keyless DuckDuckGo (`ddgw/*`) chat models
-with `priority` fallback — it needs **no provider accounts or API keys**. It is exposed in Open WebUI
-as a second OpenAI connection pointing at `http://omniroute:20128/v1`, restricted to
-`model_ids: ["free"]`. Open WebUI therefore lists two models:
+A combo named **`free`** is created in OmniRoute with `priority` fallback. It needs **no provider
+accounts or API keys** and uses verified-clean keyless models:
+
+- **Cloudflare Playground (`cfp/*`)** primary — `openai/gpt-oss-120b`,
+  `deepseek-ai/deepseek-v4-flash-0731`, `zai-org/glm-4.7-flash`, `google/gemma-4-26b-a4b-it`,
+  `qwen/qwen2.5-coder-32b-instruct`
+- **DuckDuckGo (`ddgw/*`)** fallback — `gpt-5.4-mini`, `gpt-5.6-luna`, `claude-haiku-4-5`,
+  `tinfoil/gpt-oss-120b`
+
+`cfp` is browser-backed, so OmniRoute must run the **`cheaperinference/omniroute:latest-web`** image
+(Chromium/Playwright); the base image fails it with “needs Playwright”. The stack uses `latest-web`
+and an 8192 MB heap.
+
+It is exposed in Open WebUI as a second OpenAI connection pointing at `http://omniroute:20128/v1`,
+restricted to `model_ids: ["free"]`. Open WebUI therefore lists two models:
 
 - **`hermes-agent`** — the agent (Open WebUI → Hermes → OmniRoute `OMNI_MODEL`)
 - **`free`** — the keyless free combo (Open WebUI → OmniRoute directly)
@@ -100,8 +111,10 @@ curl -b omniroute-cookies -X POST https://hermes.havo.co.id/api/combos \
   -H 'Content-Type: application/json' --data @free-combo.json
 ```
 
-> Keyless DuckDuckGo routes are best-effort and can rate-limit. For steadier free access, connect a
-> provider account in OmniRoute (e.g. OpenRouter free, Google AI Studio) and add it to the combo.
+> Some Cloudflare Playground models duplicate tokens or emit tool-call text; only verified-clean
+> models are in the combo. DuckDuckGo can rate-limit and trip its circuit breaker, so it is fallback
+> only. For steadier free access, connect a provider account (OpenRouter free, Google AI Studio,
+> Groq, …) and add it to the combo.
 
 To make the **agent** itself use the free combo, set `OMNI_MODEL=free` in the Portainer stack
 environment and redeploy (`hermes-init` rewrites `config.yaml`).

@@ -24,7 +24,9 @@ services:
 
   # ── OmniRoute: OpenAI-compatible gateway + provider dashboard ───────────────
   omniroute:
-    image: cheaperinference/omniroute:latest
+    # latest-web ships Chromium/Playwright, required for the keyless Cloudflare
+    # Playground (cfp) free provider used by the `free` combo.
+    image: cheaperinference/omniroute:latest-web
     restart: unless-stopped
     stop_grace_period: 40s
     environment:
@@ -38,7 +40,7 @@ services:
       JWT_SECRET: ${OMNIROUTE_JWT_SECRET}
       API_KEY_SECRET: ${OMNIROUTE_API_KEY_SECRET}
       INITIAL_PASSWORD: ${OMNIROUTE_INITIAL_PASSWORD}
-      OMNIROUTE_MEMORY_MB: "4096"
+      OMNIROUTE_MEMORY_MB: "8192"
     ports:
       - "20128:20128"
     volumes:
