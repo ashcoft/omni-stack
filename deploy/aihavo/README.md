@@ -126,6 +126,31 @@ curl -b omniroute-cookies -X POST https://hermes.havo.co.id/api/combos \
 To make the **agent** itself use the free combo, set `OMNI_MODEL=free` in the Portainer stack
 environment and redeploy (`hermes-init` rewrites `config.yaml`).
 
+## Skills Manager tool + skills (Open WebUI)
+
+Installed into **Workspace → Tools**:
+
+- **`openwebui_skills_manager`** — Fu-Jie's [OpenWebUI Skills Manager](https://openwebui.com/posts/openwebui_skills_manager_tool_b4bce8e4)
+  v0.3.4. It manages native Workspace Skills and installs `SKILL.md` packages from GitHub / Hugging Face URLs.
+  Valves set: `SHOW_STATUS=true`, `REQUIRE_CONFIRMATION=false`, `ALLOW_OVERWRITE_ON_CREATE=true`,
+  `TRUSTED_DOMAINS=github.com,huggingface.co,githubusercontent.com`.
+
+Installed skills (**Workspace → Skills**): `docker`, `docx`, `xlsx`, `pdf`, `pptx`, `mcp-builder`,
+`frontend-design`, `webapp-testing`, `skill-creator`.
+
+A workspace model **Free + Skills** (`free-skills`) wraps the `free` model with the Skills Manager
+tool and all 9 skills attached, so you can select it directly in Open WebUI.
+
+Try in chat:
+
+- "List my skills"
+- "Install all skills from https://github.com/anthropics/skills"
+- "Install skill from https://github.com/anthropics/skills/tree/main/skills/xlsx"
+- "Create a skill named meeting-notes with content ..."
+
+> GitHub: the tool fetches **public** GitHub URLs and uses `api.github.com` for directory discovery.
+> v0.3.4 has no GitHub-token valve; for private repos or higher rate limits, a small patch adding a
+> token valve is needed.
 
 ## nginx
 
