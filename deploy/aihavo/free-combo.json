@@ -1,13 +1,17 @@
 {
   "name": "free",
   "displayName": "Free (keyless)",
-  "description": "Free combo (verified clean models): Cloudflare Playground (cfp) primary, DuckDuckGo (ddgw) fallback",
+  "description": "Free combo (verified clean): Cloudflare Playground (cfp) GLM/DeepSeek/Kimi/Gemma/Qwen/gpt-oss primary, DuckDuckGo (ddgw) fallback",
   "models": [
     "cfp/openai/gpt-oss-120b",
     "cfp/deepseek-ai/deepseek-v4-flash-0731",
+    "cfp/deepseek-ai/deepseek-v4-pro-0813",
+    "cfp/zai-org/glm-5.2",
     "cfp/zai-org/glm-4.7-flash",
+    "cfp/moonshotai/kimi-k2.6",
     "cfp/google/gemma-4-26b-a4b-it",
     "cfp/qwen/qwen2.5-coder-32b-instruct",
+    "cfp/deepseek-ai/deepseek-r1-distill-qwen-32b",
     "ddgw/gpt-5.4-mini",
     "ddgw/gpt-5.6-luna",
     "ddgw/claude-haiku-4-5",

@@ -89,8 +89,10 @@ A combo named **`free`** is created in OmniRoute with `priority` fallback. It ne
 accounts or API keys** and uses verified-clean keyless models:
 
 - **Cloudflare Playground (`cfp/*`)** primary — `openai/gpt-oss-120b`,
-  `deepseek-ai/deepseek-v4-flash-0731`, `zai-org/glm-4.7-flash`, `google/gemma-4-26b-a4b-it`,
-  `qwen/qwen2.5-coder-32b-instruct`
+  `deepseek-ai/deepseek-v4-flash-0731`, `deepseek-ai/deepseek-v4-pro-0813`,
+  `zai-org/glm-4.7-flash`, `zai-org/glm-5.2`, `moonshotai/kimi-k2.6`,
+  `google/gemma-4-26b-a4b-it`, `qwen/qwen2.5-coder-32b-instruct`,
+  `deepseek-ai/deepseek-r1-distill-qwen-32b`
 - **DuckDuckGo (`ddgw/*`)** fallback — `gpt-5.4-mini`, `gpt-5.6-luna`, `claude-haiku-4-5`,
   `tinfoil/gpt-oss-120b`
 
