@@ -71,7 +71,7 @@ How the wiring is done:
 ## One-time setup after deploy
 
 1. **Connect a provider in OmniRoute** (no local models):
-   - Open `http://<server-ip>:20128/dashboard`
+   - Open `https://hermes.havo.co.id/dashboard` (or `http://<server-ip>:20128/dashboard`)
    - Log in with `OMNIROUTE_INITIAL_PASSWORD`.
    - **Providers → add** OpenAI / Anthropic / OpenRouter / Gemini / … and paste its API key.
    - `auto/best-coding` (the default) routes across whatever providers are connected.
@@ -89,6 +89,16 @@ stack environment to an id from `http://<server-ip>:20128/v1/models`, then redep
 `https://ai.havo.co.id` to `127.0.0.1:8088` with WebSocket upgrade, `client_max_body_size 100m`,
 3600s read/send timeouts and `proxy_buffering off` for streaming. Reload with
 `nginx -t && systemctl reload nginx` (or Webmin → Nginx → Apply Changes).
+
+`nginx-hermes.havo.co.id.conf` is the `sites-available/hermes.havo.co.id` vhost. It redirects
+HTTP to HTTPS and proxies `https://hermes.havo.co.id` to OmniRoute at `127.0.0.1:20128`, so the
+gateway dashboard is reachable at `https://hermes.havo.co.id/dashboard`.
+
+Certificate: the server's `/root/script/cert.sh` (SSL Consolidator) manages the `havo.co.id`
+Let's Encrypt certificate. `hermes.havo.co.id` was added to its `HAVO_DOMAINS` list and the cert was
+expanded with `cert.sh` (menu option 2, HAVO only), so renewals include it. The `hermes` vhost uses
+`/etc/letsencrypt/live/havo.co.id/{fullchain,privkey}.pem`.
+
 
 ## Security / operations notes
 
