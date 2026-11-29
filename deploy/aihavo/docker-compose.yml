@@ -1,0 +1,171 @@
+# ai.havo.co.id — Open WebUI -> Hermes agent -> OmniRoute -> upstream providers
+#
+# No local models: no Ollama/vLLM anywhere. OmniRoute holds the provider keys and
+# serves the OpenAI-compatible /v1 that Hermes uses.
+#
+# Deployed as a Portainer "string" stack (compose). Secrets come from the stack's
+# environment variables (see deploy/aihavo/README.md), never from this file.
+#
+# This file updates the EXISTING Portainer stack named `openwebui` (id 64), so
+# `name:` is pinned to `openwebui`. It uses a fresh `webui-data` volume; the old
+# `openwebui_open-webui` volume is left untouched.
+
+name: openwebui
+
+services:
+  # ── Redis (OmniRoute rate limiter) ──────────────────────────────────────────
+  redis:
+    image: redis:8-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--save", "60", "1", "--loglevel", "warning"]
+    volumes:
+      - omniroute-redis:/data
+    networks: [aihavo]
+
+  # ── OmniRoute: OpenAI-compatible gateway + provider dashboard ───────────────
+  omniroute:
+    image: cheaperinference/omniroute:latest
+    restart: unless-stopped
+    stop_grace_period: 40s
+    environment:
+      DATA_DIR: /app/data
+      REDIS_URL: redis://redis:6379
+      PORT: "20128"
+      DASHBOARD_PORT: "20128"
+      API_PORT: "20129"
+      LIVE_WS_PORT: "20132"
+      REQUIRE_API_KEY: "true"
+      JWT_SECRET: ${OMNIROUTE_JWT_SECRET}
+      API_KEY_SECRET: ${OMNIROUTE_API_KEY_SECRET}
+      INITIAL_PASSWORD: ${OMNIROUTE_INITIAL_PASSWORD}
+      OMNIROUTE_MEMORY_MB: "4096"
+    ports:
+      - "20128:20128"
+    volumes:
+      - omniroute-data:/app/data
+    depends_on:
+      redis:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "node", "healthcheck.mjs"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    networks: [aihavo]
+
+  # ── One-shot: create a real OmniRoute API key for Hermes ────────────────────
+  # Logs into the dashboard with INITIAL_PASSWORD and writes OMNIROUTE_API_KEY
+  # into the shared Hermes volume (.env), so Hermes can authenticate to /v1.
+  omniroute-key-init:
+    image: alpine:3.20
+    restart: "no"
+    depends_on:
+      omniroute:
+        condition: service_healthy
+    environment:
+      OMNIROUTE_INITIAL_PASSWORD: ${OMNIROUTE_INITIAL_PASSWORD}
+    volumes:
+      - hermes-data:/data
+    command:
+      - sh
+      - -c
+      - |
+        set -e
+        apk add --no-cache curl jq >/dev/null
+        JAR=/tmp/jar
+        BODY=$$(jq -n --arg p "$$OMNIROUTE_INITIAL_PASSWORD" '{password:$$p}')
+        curl -fsS -c $$JAR -X POST http://omniroute:20128/api/auth/login \
+          -H 'Content-Type: application/json' -d "$$BODY" >/dev/null
+        RESP=$$(curl -fsS -b $$JAR -X POST http://omniroute:20128/api/keys \
+          -H 'Content-Type: application/json' -d '{"name":"ai-havo"}')
+        KEY=$$(printf '%s' "$$RESP" | jq -r '.key // empty')
+        if [ -z "$$KEY" ]; then echo "OmniRoute key creation failed: $$RESP" >&2; exit 1; fi
+        touch /data/.env
+        grep -v '^OMNIROUTE_API_KEY=' /data/.env > /tmp/env || true
+        printf 'OMNIROUTE_API_KEY=%s\n' "$$KEY" >> /tmp/env
+        mv /tmp/env /data/.env
+        echo "provisioned OmniRoute key for Hermes"
+    networks: [aihavo]
+
+  # ── One-shot: write Hermes' model config (custom provider -> OmniRoute) ─────
+  hermes-init:
+    image: alpine:3.20
+    restart: "no"
+    environment:
+      OMNI_MODEL: ${OMNI_MODEL}
+      OMNI_BASE_URL: ${OMNI_BASE_URL}
+    volumes:
+      - hermes-data:/data
+    command:
+      - sh
+      - -c
+      - |
+        set -e
+        cat > /data/config.yaml <<EOF
+        model:
+          provider: custom
+          default: "${OMNI_MODEL}"
+          base_url: "${OMNI_BASE_URL}"
+          api_mode: chat_completions
+          key_env: OMNIROUTE_API_KEY
+        EOF
+        echo "wrote Hermes config (model=${OMNI_MODEL})"
+    networks: [aihavo]
+
+  # ── Hermes agent: exposes an OpenAI-compatible API for Open WebUI ───────────
+  hermes:
+    image: nousresearch/hermes-agent:stable
+    restart: unless-stopped
+    environment:
+      HERMES_UID: "10000"
+      HERMES_GID: "10000"
+      API_SERVER_ENABLED: "true"
+      API_SERVER_HOST: "0.0.0.0"
+      API_SERVER_KEY: ${HERMES_API_SERVER_KEY}
+      API_SERVER_CORS_ORIGINS: "*"
+    volumes:
+      - hermes-data:/opt/data
+    command: ["gateway", "run"]
+    depends_on:
+      omniroute:
+        condition: service_healthy
+      hermes-init:
+        condition: service_completed_successfully
+      omniroute-key-init:
+        condition: service_completed_successfully
+    networks: [aihavo]
+
+  # ── Open WebUI: the frontend at https://ai.havo.co.id ───────────────────────
+  open-webui:
+    image: ghcr.io/open-webui/open-webui:main
+    restart: unless-stopped
+    environment:
+      OPENAI_API_BASE_URL: http://hermes:8642/v1
+      OPENAI_API_BASE_URLS: http://hermes:8642/v1
+      OPENAI_API_KEY: ${HERMES_API_SERVER_KEY}
+      OPENAI_API_KEYS: ${HERMES_API_SERVER_KEY}
+      ENABLE_OPENAI_API: "true"
+      ENABLE_OLLAMA_API: "false"
+      WEBUI_SECRET_KEY: ${WEBUI_SECRET_KEY}
+      WEBUI_URL: https://ai.havo.co.id
+      ENABLE_SIGNUP: "true"
+      ENABLE_WEBSOCKET_SUPPORT: "true"
+    ports:
+      - "127.0.0.1:8088:8080"
+    volumes:
+      - webui-data:/app/backend/data
+    depends_on:
+      hermes:
+        condition: service_started
+    networks: [aihavo]
+
+volumes:
+  omniroute-redis:
+  omniroute-data:
+  hermes-data:
+  webui-data:
+
+networks:
+  aihavo:
+    driver: bridge

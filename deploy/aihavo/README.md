@@ -1,0 +1,105 @@
+# ai.havo.co.id — Open WebUI + Hermes agent + OmniRoute
+
+Live deployment of a **no-local-model** stack:
+
+```
+Browser ──https──► nginx (ai.havo.co.id) ──► Open WebUI :8088
+                                               │
+                                               │ OpenAI-compatible /v1
+                                               ▼
+                                          Hermes agent :8642
+                                               │  model.provider=custom
+                                               ▼
+                                          OmniRoute :20128  ──► external providers
+                                          (holds the API keys, routing, fallback)
+```
+
+- **Open WebUI** — the chat frontend at `https://ai.havo.co.id`.
+- **Hermes** — the agent. Its OpenAI-compatible API server (`:8642`, internal only) is
+  what Open WebUI talks to. Hermes forwards model calls to OmniRoute.
+- **OmniRoute** — the single gateway holding provider credentials (`:20128`, dashboard + `/v1`).
+- **No Ollama/vLLM**: `ENABLE_OLLAMA_API=false`, no local model container. All models come
+  from providers connected in OmniRoute.
+
+This is deployed as the **existing Portainer stack `openwebui` (id 64)** on the `local`
+endpoint (project name `openwebui`). The old `openwebui_open-webui` and `openwebui_ollama`
+volumes are left untouched; this stack uses fresh volumes.
+
+## Services
+
+| Service | Image | Ports | Notes |
+|---|---|---|---|
+| `open-webui` | `ghcr.io/open-webui/open-webui:main` | `127.0.0.1:8088 -> 8080` | frontend; nginx proxies `ai.havo.co.id` here |
+| `hermes` | `nousresearch/hermes-agent:stable` | internal `8642` | OpenAI-compatible API server + agent |
+| `omniroute` | `cheaperinference/omniroute:latest` | `20128` | dashboard + `/v1`; `REQUIRE_API_KEY=true` |
+| `redis` | `redis:8-alpine` | internal | OmniRoute rate limiter |
+| `hermes-init` | `alpine:3.20` | – | one-shot: writes `config.yaml` into the Hermes volume |
+| `omniroute-key-init` | `alpine:3.20` | – | one-shot: logs into OmniRoute and writes a real API key into Hermes' `.env` |
+
+Volumes: `webui-data`, `hermes-data`, `omniroute-data`, `omniroute-redis`.
+
+## Stack environment variables (set in Portainer, not in this file)
+
+| Name | Purpose |
+|---|---|
+| `OMNIROUTE_JWT_SECRET` | OmniRoute session signing (e.g. `openssl rand -base64 48`) |
+| `OMNIROUTE_API_KEY_SECRET` | OmniRoute key-at-rest encryption (`openssl rand -hex 32`) |
+| `OMNIROUTE_INITIAL_PASSWORD` | OmniRoute dashboard password (also seeds `omniroute-key-init`) |
+| `HERMES_API_SERVER_KEY` | Bearer key Open WebUI uses for Hermes (`:8642`) |
+| `WEBUI_SECRET_KEY` | Open WebUI session secret (`openssl rand -hex 32`) |
+| `OMNI_MODEL` | Model id Hermes requests from OmniRoute (default `auto/best-coding`) |
+| `OMNI_BASE_URL` | `http://omniroute:20128/v1` |
+
+How the wiring is done:
+
+- Open WebUI: `OPENAI_API_BASE_URL`/`OPENAI_API_BASE_URLS = http://hermes:8642/v1`,
+  `OPENAI_API_KEY`/`OPENAI_API_KEYS = ${HERMES_API_SERVER_KEY}`, `ENABLE_OLLAMA_API=false`.
+- Hermes: `API_SERVER_ENABLED=true`, `API_SERVER_HOST=0.0.0.0` (container-internal),
+  `API_SERVER_KEY=${HERMES_API_SERVER_KEY}`. `hermes-init` writes:
+  ```yaml
+  model:
+    provider: custom
+    default: "<OMNI_MODEL>"
+    base_url: "http://omniroute:20128/v1"
+    api_mode: chat_completions
+    key_env: OMNIROUTE_API_KEY
+  ```
+- `omniroute-key-init` logs into OmniRoute with `OMNIROUTE_INITIAL_PASSWORD`, creates an API
+  key, and writes `OMNIROUTE_API_KEY=...` to the Hermes volume (`/opt/data/.env`).
+- OmniRoute has `REQUIRE_API_KEY=true`, so `/v1` is not anonymous.
+
+## One-time setup after deploy
+
+1. **Connect a provider in OmniRoute** (no local models):
+   - Open `http://<server-ip>:20128/dashboard`
+   - Log in with `OMNIROUTE_INITIAL_PASSWORD`.
+   - **Providers → add** OpenAI / Anthropic / OpenRouter / Gemini / … and paste its API key.
+   - `auto/best-coding` (the default) routes across whatever providers are connected.
+2. **Create the Open WebUI admin**:
+   - Open `https://ai.havo.co.id/auth` → Sign up. The first account becomes admin.
+   - Models should list `hermes-agent`; chatting sends the turn through Hermes → OmniRoute.
+3. After the admin exists, set `ENABLE_SIGNUP=false` and redeploy if you want to close signups.
+
+To pin a specific model instead of `auto/best-coding`: set `OMNI_MODEL` in the Portainer
+stack environment to an id from `http://<server-ip>:20128/v1/models`, then redeploy.
+
+## nginx
+
+`nginx-ai.havo.co.id.conf` is the `sites-available/ai.havo.co.id` vhost. It proxies
+`https://ai.havo.co.id` to `127.0.0.1:8088` with WebSocket upgrade, `client_max_body_size 100m`,
+3600s read/send timeouts and `proxy_buffering off` for streaming. Reload with
+`nginx -t && systemctl reload nginx` (or Webmin → Nginx → Apply Changes).
+
+## Security / operations notes
+
+- OmniRoute's dashboard on `:20128` is plain HTTP and reachable externally. It is
+  password-protected and `/v1` requires an API key, but restrict `20128` at the firewall or
+  put it behind HTTPS when you are done adding providers.
+- Open WebUI signup is open until the first admin is created. Create it immediately, then
+  disable signups.
+- Hermes' API server (`:8642`) is **not** published; only Open WebUI can reach it over the
+  compose network. Note Hermes logs a warning that its terminal backend is `local`
+  (commands run inside its container, not the host).
+- First boot logs `install out of sync (pnpm…)` and may spend a few minutes syncing the
+  plugin catalog from GitHub; the gateway/API server run regardless.
+- OmniRoute listens on `0.0.0.0:20128`; `redis` and `hermes` have no host ports.
