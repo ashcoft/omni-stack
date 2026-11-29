@@ -83,6 +83,30 @@ How the wiring is done:
 To pin a specific model instead of `auto/best-coding`: set `OMNI_MODEL` in the Portainer
 stack environment to an id from `http://<server-ip>:20128/v1/models`, then redeploy.
 
+## Free combo (keyless)
+
+A combo named **`free`** is created in OmniRoute from the keyless DuckDuckGo (`ddgw/*`) chat models
+with `priority` fallback — it needs **no provider accounts or API keys**. It is exposed in Open WebUI
+as a second OpenAI connection pointing at `http://omniroute:20128/v1`, restricted to
+`model_ids: ["free"]`. Open WebUI therefore lists two models:
+
+- **`hermes-agent`** — the agent (Open WebUI → Hermes → OmniRoute `OMNI_MODEL`)
+- **`free`** — the keyless free combo (Open WebUI → OmniRoute directly)
+
+Recreate the combo with (see `free-combo.json`):
+
+```bash
+curl -b omniroute-cookies -X POST https://hermes.havo.co.id/api/combos \
+  -H 'Content-Type: application/json' --data @free-combo.json
+```
+
+> Keyless DuckDuckGo routes are best-effort and can rate-limit. For steadier free access, connect a
+> provider account in OmniRoute (e.g. OpenRouter free, Google AI Studio) and add it to the combo.
+
+To make the **agent** itself use the free combo, set `OMNI_MODEL=free` in the Portainer stack
+environment and redeploy (`hermes-init` rewrites `config.yaml`).
+
+
 ## nginx
 
 `nginx-ai.havo.co.id.conf` is the `sites-available/ai.havo.co.id` vhost. It proxies
