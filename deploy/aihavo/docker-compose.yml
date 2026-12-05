@@ -60,7 +60,7 @@ services:
   # Logs into the dashboard with INITIAL_PASSWORD and writes OMNIROUTE_API_KEY
   # into the shared Hermes volume (.env), so Hermes can authenticate to /v1.
   omniroute-key-init:
-    image: alpine:3.20
+    image: alpine:3.25
     restart: "no"
     depends_on:
       omniroute:
@@ -92,7 +92,7 @@ services:
 
   # ── One-shot: write Hermes' model config (custom provider -> OmniRoute) ─────
   hermes-init:
-    image: alpine:3.20
+    image: alpine:3.25
     restart: "no"
     environment:
       OMNI_MODEL: ${OMNI_MODEL}
