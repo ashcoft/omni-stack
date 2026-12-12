@@ -85,7 +85,7 @@ services:
 
   # ── OpenHands (self-hosted, classic agent UI at :3000) ─────────────────────
   openhands:
-    image: ${OPENHANDS_IMAGE:-ghcr.io/all-hands-ai/openhands:0.9}
+    image: ${OPENHANDS_IMAGE:-ghcr.io/all-hands-ai/openhands:0.59}
     container_name: openhands
     restart: unless-stopped
     # The app launches the sandbox runtime container through the host Docker
