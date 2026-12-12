@@ -13,7 +13,7 @@ networks:
   # reachable by service name. Override with OMNI_NETWORK=<stack>_default.
   omni:
     external: true
-    name: ${OMNI_NETWORK:-openwebui_default}
+    name: ${OMNI_NETWORK:-openwebui_aihavo}
 
 volumes:
   openhands-state:
@@ -42,6 +42,7 @@ services:
       GITHUB_APP_ID: ${GITHUB_APP_ID:-}
       GITHUB_APP_PRIVATE_KEY: ${GITHUB_APP_PRIVATE_KEY:-}
       GITHUB_APP_INSTALLATION_ID: ${GITHUB_APP_INSTALLATION_ID:-}
+      LOG_ALL_EVENTS: "true"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - ${OPENHANDS_WORKSPACE_PATH:?}:/opt/workspace_base
@@ -50,7 +51,7 @@ services:
       - "${DOCKER_GID:-999}"
     ports:
       # Loopback only: nginx serves coder.havo.co.id.
-      - "127.0.0.1:${OPENHANDS_PORT:-3000}:3000"
+      - "127.0.0.1:${OPENHANDS_PORT:-8086}:3000"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:3000/', timeout=5).status < 500 else 1)"]
       interval: 30s

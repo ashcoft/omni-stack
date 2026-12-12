@@ -1,8 +1,13 @@
 # coder.havo.co.id — OpenHands (self-hosted) replaces the old coder service
 
-The old `coder.havo.co.id` upstream is gone: nginx answers **502** for every path, so
-nothing is listening behind that vhost. This directory replaces it with the **OpenHands**
-instance from this repository, wired to **OmniRoute** for models.
+`coder.havo.co.id` used to proxy to a `code-server` container that was stopped, which is why
+nginx answered **502** on every path. This directory replaces that service with **OpenHands**,
+wired to **OmniRoute** for models.
+
+**Deployed state on this host:** Portainer stack `coder` (id 34) now runs `openhands`
+(image `ghcr.io/all-hands-ai/openhands:0.9`) on `127.0.0.1:8086` inside the
+`openwebui_aihavo` network. The existing vhost already proxied `localhost:8086`, so nginx
+needed no change: `https://coder.havo.co.id/` returns 200.
 
 ```
 Browser ──https──► nginx (coder.havo.co.id) ──► OpenHands :3000
@@ -15,8 +20,8 @@ Browser ──https──► nginx (coder.havo.co.id) ──► OpenHands :3000
 
 | File | Purpose |
 |---|---|
-| `docker-compose.yml` | OpenHands stack (Portainer stack or `docker compose up -d`) |
-| `nginx-coder.havo.co.id.conf` | vhost: `coder.havo.co.id` → `127.0.0.1:3000`, TLS + websockets |
+| `docker-compose.yml` | OpenHands service, as deployed in stack `coder` |
+| `nginx-coder.havo.co.id.conf` | reference vhost; the live one already points at `:8086` |
 | `env.example` | the environment variables the stack expects |
 
 ## 1. Check what is actually there first
@@ -63,7 +68,9 @@ If OmniRoute publishes `20128` on the host instead, leave `OMNI_NETWORK` unset a
 Do **not** put the OpenHands Cloud API key here: it authenticates against
 `app.all-hands.dev`, not against a self-hosted instance. Models come from OmniRoute.
 
-## 4. nginx vhost
+## 4. nginx vhost (already in place on this host)
+
+Only needed on a fresh host. On the current server the vhost exists and proxies `:8086`.
 
 ```bash
 cp nginx-coder.havo.co.id.conf /etc/nginx/sites-available/coder.havo.co.id
@@ -129,7 +136,8 @@ clone a repository to prove the GitHub wiring.
 
 ## Notes
 
-- Port `3000` is bound to `127.0.0.1` only; nginx is the sole public entry point.
+- OpenHands' internal `3000` is published on `127.0.0.1:8086` only; nginx is the sole public
+  entry point. `3000` on the host belongs to Excalidraw, so do not reuse it.
 - The sandbox runtime image is pinned to match the app image (`0.9` / `0.9-nikolaik`); keep
   the pair in step when upgrading.
 - If `coder.havo.co.id` must stay a different product, publish this stack on another
