@@ -1,0 +1,61 @@
+# OpenHands for coder.havo.co.id
+#
+# Standalone stack: OpenHands UI + sandbox launcher. Models come from the
+# existing OmniRoute gateway (see deploy/aihavo), not from this stack.
+#
+# Deploy as a Portainer stack named "coder", or:
+#   docker compose --env-file .env up -d
+
+name: coder
+
+networks:
+  # Attach to the network that already carries OmniRoute so the gateway is
+  # reachable by service name. Override with OMNI_NETWORK=<stack>_default.
+  omni:
+    external: true
+    name: ${OMNI_NETWORK:-openwebui_aihavo}
+
+volumes:
+  openhands-state:
+
+services:
+  openhands:
+    image: ${OPENHANDS_IMAGE:-ghcr.io/all-hands-ai/openhands:0.9}
+    container_name: openhands
+    restart: unless-stopped
+    # The app launches the sandbox runtime container through the host Docker
+    # socket, then reaches it via host.docker.internal.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      SANDBOX_RUNTIME_CONTAINER_IMAGE: ${OPENHANDS_RUNTIME_IMAGE:-ghcr.io/all-hands-ai/runtime:0.9-nikolaik}
+      SANDBOX_USER_ID: ${SANDBOX_USER_ID:-1000}
+      WORKSPACE_MOUNT_PATH: ${OPENHANDS_WORKSPACE_PATH:?set OPENHANDS_WORKSPACE_PATH to an absolute host path}
+      # All model traffic goes to OmniRoute's OpenAI-compatible API.
+      LLM_MODEL: openai/${OMNI_MODEL:-auto/best-coding}
+      LLM_API_KEY: ${OMNIROUTE_API_KEY:?set OMNIROUTE_API_KEY}
+      LLM_BASE_URL: ${OMNI_BASE_URL:-http://omniroute:20128/v1}
+      CUSTOM_LLM_PROVIDER: openai
+      # Optional: lets git inside the sandbox authenticate without the UI token.
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      # Optional: shared-instance GitHub App instead of a PAT.
+      GITHUB_APP_ID: ${GITHUB_APP_ID:-}
+      GITHUB_APP_PRIVATE_KEY: ${GITHUB_APP_PRIVATE_KEY:-}
+      GITHUB_APP_INSTALLATION_ID: ${GITHUB_APP_INSTALLATION_ID:-}
+      LOG_ALL_EVENTS: "true"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ${OPENHANDS_WORKSPACE_PATH:?}:/opt/workspace_base
+      - openhands-state:/.openhands
+    group_add:
+      - "${DOCKER_GID:-999}"
+    ports:
+      # Loopback only: nginx serves coder.havo.co.id.
+      - "127.0.0.1:${OPENHANDS_PORT:-8086}:3000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:3000/', timeout=5).status < 500 else 1)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    networks: [omni]
